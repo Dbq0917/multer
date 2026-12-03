@@ -29,6 +29,7 @@ var validateLimits = require('./lib/validate-limits')
  * @property {number} [fieldSize=1048576] Max field value size in bytes
  * @property {number} [fields=Infinity] Max number of non-file fields
  * @property {number} [fileSize=Infinity] Max file size in bytes (integer or `Infinity`)
+ * @property {number} [totalSize=Infinity] Max total size in bytes of every file and field in the whole request (integer or `Infinity`)
  * @property {number} [files=Infinity] Max number of file fields
  * @property {number} [parts=Infinity] Max number of parts (fields + files)
  * @property {number} [headerPairs=2000] Max number of header key/value pairs to parse
