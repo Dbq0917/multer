@@ -63,11 +63,12 @@ var validateLimits = require('./lib/validate-limits')
  * @property {FileFilter} [fileFilter] Controls which files are accepted
  * @property {Limits|function(Object): Limits} [limits] Size limits, or a function of the request returning them
  * @property {boolean} [preservePath=false] Keep the full client-supplied path in `file.originalname`
- * @property {string} [defParamCharset='latin1'] Charset for part header parameters (e.g. filename) without an explicit one
+ * @property {string} [defParamCharset='utf8'] Charset for part header parameters (e.g. filename) without an explicit one
  * @property {string} [defCharset='utf8'] Charset for text field values that do not declare one
  * @property {number} [highWaterMark] `highWaterMark` of the multipart parser stream; busboy's default
  * @property {number} [fileHwm] `highWaterMark` of each file stream (`file.stream`); busboy's default
  * @property {function(Object, Object): void} [streamHandler] Feeds the request body to busboy; defaults to `req.pipe(busboy)`
+ * @property {boolean} [verifyMimetype=false] Reject a file when its leading bytes do not match the client-declared `mimetype`, so executables cannot be smuggled through as images
  */
 
 function allowAll (req, file, cb) {
@@ -92,7 +93,7 @@ function Multer (options) {
 
   this.limits = options.limits
   this.preservePath = options.preservePath
-  this.defParamCharset = options.defParamCharset || 'latin1'
+  this.defParamCharset = options.defParamCharset || 'utf8'
   this.defCharset = options.defCharset
   this.highWaterMark = options.highWaterMark
   this.fileHwm = options.fileHwm
@@ -103,6 +104,7 @@ function Multer (options) {
   }
 
   this.streamHandler = options.streamHandler
+  this.verifyMimetype = options.verifyMimetype === true
 }
 
 Multer.prototype._makeMiddleware = function (fields, fileStrategy) {
@@ -149,6 +151,7 @@ Multer.prototype._makeMiddleware = function (fields, fileStrategy) {
       highWaterMark: this.highWaterMark,
       fileHwm: this.fileHwm,
       streamHandler: this.streamHandler,
+      verifyMimetype: this.verifyMimetype,
       storage: this.storage,
       fileFilter: wrappedFileFilter,
       fileStrategy: fileStrategy
@@ -216,6 +219,7 @@ Multer.prototype.any = function () {
       highWaterMark: this.highWaterMark,
       fileHwm: this.fileHwm,
       streamHandler: this.streamHandler,
+      verifyMimetype: this.verifyMimetype,
       storage: this.storage,
       fileFilter: this.fileFilter,
       fileStrategy: 'ARRAY'
@@ -249,3 +253,13 @@ module.exports = multer
 module.exports.diskStorage = diskStorage
 module.exports.memoryStorage = memoryStorage
 module.exports.MulterError = MulterError
+
+/**
+ * Filename callback for `diskStorage`: stores each file under its
+ * `originalname`, appending ` (1)`, ` (2)`, ... before the extension when a
+ * name is already taken within the same request, so same-named uploads never
+ * overwrite each other.
+ *
+ * @type {function(Object, Object, function(?Error, string=): void)}
+ */
+multer.diskStorage.uniqueOriginalname = diskStorage.uniqueOriginalname

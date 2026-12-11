@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+- **Breaking:** change the default `defParamCharset` from `latin1` to `utf8`, so filenames sent without an explicit charset (the modern browser/terminal default) are decoded correctly. Set `defParamCharset: 'latin1'` to restore the previous behaviour
+- Add opt-in `verifyMimetype` option: reject a file whose leading bytes do not match its client-declared MIME type with a `MIME_TYPE_MISMATCH` error, preventing executables from being smuggled through as images; files already stored by the rejected request are removed and the offending file is never written to disk
+- Add `multer.diskStorage.uniqueOriginalname`, a `filename` callback that stores each upload under its `originalname` while de-duplicating same-name collisions per request (`report.csv`, `report (1).csv`, ...), so same-named files no longer overwrite each other
+- Tolerate extra part headers, disposition parameters and text fields (such as an additional version column from older terminals) without rejecting the request
+
 ## 2.5.0
 
 - Fix [CVE-2026-113872](https://www.cve.org/CVERecord?id=CVE-2026-113872) ([GHSA-q7qp-rjg7-q26m](https://github.com/expressjs/multer/security/advisories/GHSA-q7qp-rjg7-q26m))

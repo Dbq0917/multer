@@ -31,6 +31,32 @@ function getDestination (req, file, cb) {
   cb(null, os.tmpdir())
 }
 
+// Build a `filename` callback for DiskStorage that keeps every upload instead
+// of letting a later file overwrite an earlier one with the same name. The
+// first file keeps its original name; further collisions get a " (n)" suffix
+// inserted before the extension, mirroring the convention file managers use.
+//
+// The set of names already handed out is tracked per request, so two
+// concurrent requests with the same destination never see each other's
+// reservations. `file.originalname` itself is never modified.
+function uniqueOriginalname (req, file, cb) {
+  if (!req._multerReservedNames) req._multerReservedNames = new Set()
+
+  var original = file.originalname || ''
+  var candidate = original
+  var extension = path.extname(original)
+  var base = extension ? original.slice(0, -extension.length) : original
+  var counter = 1
+
+  while (req._multerReservedNames.has(candidate)) {
+    candidate = base + ' (' + counter + ')' + extension
+    counter++
+  }
+
+  req._multerReservedNames.add(candidate)
+  cb(null, candidate)
+}
+
 /**
  * Storage engine that writes files to disk.
  *
@@ -170,3 +196,5 @@ DiskStorage.prototype._removeFile = function _removeFile (req, file, cb) {
 module.exports = function (opts) {
   return new DiskStorage(opts)
 }
+
+module.exports.uniqueOriginalname = uniqueOriginalname

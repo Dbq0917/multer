@@ -31,12 +31,67 @@ describe('defParamCharset', function () {
     rimraf(uploadDir, done)
   })
 
-  it('should use latin1 as default charset for non-extended parameters', function (done) {
+  it('should use utf8 as default charset for non-extended parameters', function (done) {
     var req = new stream.PassThrough()
     var boundary = 'AaB03x'
 
-    // Create a filename with latin1 characters (e.g., café encoded as latin1)
-    // In latin1: é = 0xE9
+    // A UTF-8 filename with no explicit charset parameter, as modern browsers
+    // and terminals send it. In UTF-8: 台 = E5 8F B0
+    var bodyParts = [
+      '--' + boundary,
+      'Content-Disposition: form-data; name="testfile"; filename="',
+      '.txt"',
+      'Content-Type: text/plain',
+      '',
+      'test file content',
+      '--' + boundary + '--'
+    ]
+
+    // Create buffer with proper latin1 encoding
+    var bodyBuffer = Buffer.concat([
+      Buffer.from(bodyParts[0] + '\r\n', 'ascii'),
+      Buffer.from(bodyParts[1], 'ascii'),
+      Buffer.from([0xE5, 0x8F, 0xB0]), // 台 in UTF-8
+      Buffer.from(bodyParts[2] + '\r\n', 'ascii'),
+      Buffer.from(bodyParts[3] + '\r\n', 'ascii'),
+      Buffer.from(bodyParts[4] + '\r\n', 'ascii'),
+      Buffer.from(bodyParts[5] + '\r\n', 'ascii'),
+      Buffer.from(bodyParts[6], 'ascii')
+    ])
+
+    req.headers = {
+      'content-type': 'multipart/form-data; boundary=' + boundary,
+      'content-length': bodyBuffer.length
+    }
+
+    req.end(bodyBuffer)
+
+    upload.single('testfile')(req, null, function (err) {
+      assert.ifError(err)
+
+      // Without an explicit charset the bytes must be decoded as UTF-8, the
+      // default for part header parameters.
+      assert.strictEqual(req.file.originalname, '台.txt')
+      assert.strictEqual(req.file.fieldname, 'testfile')
+
+      done()
+    })
+  })
+
+  it('should still support latin1 when explicitly configured', function (done) {
+    var latin1Upload = multer({
+      storage: multer.diskStorage({
+        destination: uploadDir,
+        filename: function (req, file, cb) {
+          cb(null, file.originalname)
+        }
+      }),
+      defParamCharset: 'latin1'
+    })
+
+    var req = new stream.PassThrough()
+    var boundary = 'AaB03x'
+
     var bodyParts = [
       '--' + boundary,
       'Content-Disposition: form-data; name="testfile"; filename="caf',
@@ -47,7 +102,6 @@ describe('defParamCharset', function () {
       '--' + boundary + '--'
     ]
 
-    // Create buffer with proper latin1 encoding
     var bodyBuffer = Buffer.concat([
       Buffer.from(bodyParts[0] + '\r\n', 'ascii'),
       Buffer.from(bodyParts[1], 'ascii'),
@@ -66,13 +120,9 @@ describe('defParamCharset', function () {
 
     req.end(bodyBuffer)
 
-    upload.single('testfile')(req, null, function (err) {
+    latin1Upload.single('testfile')(req, null, function (err) {
       assert.ifError(err)
-
-      // With latin1 (default), the filename should be interpreted as latin1
       assert.strictEqual(req.file.originalname, 'café.txt')
-      assert.strictEqual(req.file.fieldname, 'testfile')
-
       done()
     })
   })

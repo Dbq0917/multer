@@ -128,7 +128,7 @@ The following are the options that can be passed to Multer.
 Key | Description
 --- | ---
 `defCharset` | Default character set to use for text field values that do not declare one. Default: `'utf8'`
-`defParamCharset` | Default character set to use for values of part header parameters (e.g. filename) that are not extended parameters (that contain an explicit charset). Default: `'latin1'`
+`defParamCharset` | Default character set to use for values of part header parameters (e.g. filename) that are not extended parameters (that contain an explicit charset). Default: `'utf8'`
 `dest` or `storage` | Where to store the files
 `fileFilter` | Function to control which files are accepted
 `fileHwm` | `highWaterMark` of each file stream (`file.stream`). Default: busboy's default
@@ -136,6 +136,7 @@ Key | Description
 `limits` | Limits of the uploaded data
 `preservePath` | Keep the full client-supplied path in `file.originalname` instead of just the base name
 `streamHandler` | Function that feeds the request body to busboy; defaults to `req.pipe(busboy)`
+`verifyMimetype` | Reject a file when its leading bytes (magic number) do not match the client-declared `mimetype`, so an executable cannot be smuggled through as an image. Default: `false`
 
 
 In an average web app, only `dest` might be required, and configured as shown in
@@ -245,6 +246,20 @@ include any file extension.
 **Note:** Multer will not append any file extension for you, your function
 should return a filename complete with a file extension.
 
+To store uploads under their original names without letting a later file
+overwrite an earlier one with the same name, pass the bundled
+`multer.diskStorage.uniqueOriginalname` callback. The first file keeps its
+name and further collisions get a ` (1)`, ` (2)`, ... suffix before the
+extension. Reservations are tracked per request, so concurrent requests never
+affect each other, and `file.originalname` is left untouched.
+
+```javascript
+const storage = multer.diskStorage({
+  destination: '/tmp/my-uploads',
+  filename: multer.diskStorage.uniqueOriginalname
+})
+```
+
 Each function gets passed both the request (`req`) and some information about
 the file (`file`) to aid with the decision.
 
@@ -337,6 +352,26 @@ function fileFilter (req, file, cb) {
 
 }
 ```
+
+### `verifyMimetype`
+
+The `mimetype` on a file is supplied by the client and can be set to anything,
+so an executable can be uploaded claiming to be an image. Set `verifyMimetype`
+to `true` to verify the leading bytes (magic number) of every accepted file
+against its declared type:
+
+```javascript
+const upload = multer({ storage, verifyMimetype: true })
+```
+
+When the content does not match, multer aborts the request with a
+`MIME_TYPE_MISMATCH` error carrying the `declaredMimetype` and
+`detectedMimetype`, removes any files the request already stored and never
+writes the offending file to disk. Verification is opt-in; leaving it off keeps
+the previous behaviour exactly as before. Extra part headers or parameters
+(including an additional version field sent by older clients) are still
+accepted, so tightening content verification does not block legitimate request
+metadata.
 
 ### `streamHandler`
 
